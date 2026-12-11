@@ -169,7 +169,7 @@ pub struct ConvertReportDto {
 /// Release date of the current version (shown in "About"). Update it by hand
 /// on each release, together with the version in `Cargo.toml` and
 /// `tauri.conf.json`.
-const APP_RELEASE_DATE: &str = "2026-12-08";
+const APP_RELEASE_DATE: &str = "2026-12-10";
 const APP_AUTHOR_NAME: &str = "Mariano Bonelli";
 const APP_AUTHOR_URL: &str = "https://www.linkedin.com/in/mariano-francisco-bonelli/";
 
