@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BonConverter</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <img class="brand-icon" src="icon.svg" alt="" />
+    <span class="brand-name">BonConverter</span>
+    <span class="brand-subtitle" data-i18n="header.subtitle"></span>
+    <div class="lang-switch" id="lang-switch" role="group" aria-label="Idioma / Language / Idioma">
+      <button type="button" class="lang-btn" data-lang="es">ES</button>
+      <button type="button" class="lang-btn" data-lang="en">EN</button>
+      <button type="button" class="lang-btn" data-lang="pt">PT</button>
+    </div>
+    <button type="button" class="icon-btn" id="btn-help" data-i18n-title="help.button">?</button>
+  </header>
+
+  <div class="modal-overlay" id="help-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-header">
+        <h2 id="help-title" data-i18n="help.title"></h2>
+        <button type="button" class="icon-btn" id="btn-help-close" data-i18n-title="help.close">×</button>
+      </div>
+      <div class="modal-body">
+        <dl class="about-grid">
+          <dt data-i18n="help.version"></dt>
+          <dd id="help-version"></dd>
+          <dt data-i18n="help.publishDate"></dt>
+          <dd id="help-release-date"></dd>
+          <dt data-i18n="help.developer"></dt>
+          <dd id="help-developer"></dd>
+          <dt data-i18n="help.docs"></dt>
+          <!-- target="_blank": the opener plugin opens it in the system browser. -->
+          <dd><a href="https://github.com/marianobonelli/BonConverter#readme" target="_blank" rel="noopener">github.com/marianobonelli/BonConverter</a></dd>
+        </dl>
+        <h3 data-i18n="help.supportedFormats"></h3>
+        <ul class="format-support-list" id="help-format-list"></ul>
+        <p class="hint" data-i18n="help.formatsNote"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="drop-overlay" id="drop-overlay" hidden>
+    <div class="drop-box" id="drop-box"></div>
+  </div>
+
+  <nav class="tab-bar" role="tablist">
+    <button type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="tab-panel-logs"
+      data-tab="logs" data-i18n="tabs.logs"></button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-panel-prescriptions"
+      data-tab="prescriptions">
+      <span data-i18n="tabs.prescriptions"></span>
+      <span class="badge-soon" data-i18n="tabs.betaBadge"></span>
+    </button>
+  </nav>
+
+  <main>
+    <!-- ============================================================ -->
+    <!-- Work logs                                                     -->
+    <!-- ============================================================ -->
+    <section class="tab-panel split-layout" id="tab-panel-logs" data-tab-panel="logs" role="tabpanel">
+      <div class="split-row">
+      <div class="panel-left">
+        <section class="card">
+          <h2 data-i18n="section1.title"></h2>
+          <p class="hint" data-i18n="section1.hint"></p>
+          <div class="folder-row">
+            <button class="primary" id="btn-pick-folder" data-i18n="btn.pickInput"></button>
+            <span class="path-chip" id="root-path"></span>
+          </div>
+          <div class="folder-row">
+            <button class="secondary" id="btn-pick-output" data-i18n="btn.pickOutput"></button>
+            <span class="path-chip" id="output-path">—</span>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-title-row">
+            <h2 data-i18n="section2.title"></h2>
+            <button type="button" class="link-btn" id="btn-rescan" data-i18n="btn.rescan" hidden></button>
+          </div>
+          <div class="list-toolbar" id="group-toolbar" hidden>
+            <span class="toolbar-summary" id="group-summary"></span>
+            <input type="search" class="filter-input" id="group-filter" data-i18n-placeholder="filter.placeholder" />
+            <button type="button" class="link-btn" id="btn-select-all" data-i18n="btn.selectAll"></button>
+            <button type="button" class="link-btn" id="btn-select-none" data-i18n="btn.selectNone"></button>
+          </div>
+          <div class="progress" id="scan-progress" hidden>
+            <div class="progress-bar"><span></span></div>
+            <div class="progress-label"></div>
+          </div>
+          <div id="group-list">
+            <p class="empty-state" data-i18n="empty.chooseFolder"></p>
+          </div>
+          <div id="rejected-list"></div>
+          <p class="hint" id="scan-stats"></p>
+        </section>
+
+        <section class="card">
+          <h2 data-i18n="section3.title"></h2>
+          <div class="checkbox-row">
+            <label class="radio-option" data-i18n-tip="option.merge.tip">
+              <input type="checkbox" id="merge-by-format" />
+              <span>
+                <span class="option-title" data-i18n="option.merge.title"></span><br />
+                <span class="option-desc" data-i18n="option.merge.desc"></span>
+              </span>
+            </label>
+            <label class="radio-option">
+              <input type="checkbox" id="zip-output" />
+              <span>
+                <span class="option-title" data-i18n="option.zip.title"></span><br />
+                <span class="option-desc" data-i18n="option.zip.desc"></span>
+              </span>
+            </label>
+          </div>
+        </section>
+
+      </div>
+
+      <div class="panel-right">
+        <section class="card map-card">
+          <h2 data-i18n="preview.title"></h2>
+          <p class="hint" data-i18n="preview.hint"></p>
+          <div class="map-wrap">
+            <div id="map"></div>
+            <p class="empty-state" id="map-empty" data-i18n="preview.empty"></p>
+            <div class="map-legend" id="map-legend" hidden></div>
+          </div>
+          <div class="hint" id="preview-status"></div>
+        </section>
+
+        <section class="card">
+          <div class="row convert-row">
+            <span id="convert-status" class="convert-status"></span>
+            <button class="secondary" id="btn-cancel" data-i18n="btn.cancel" hidden></button>
+            <button class="primary" id="btn-convert" disabled data-i18n="btn.convert"></button>
+          </div>
+          <div class="progress" id="convert-progress" hidden>
+            <div class="progress-bar"><span></span></div>
+            <div class="progress-label"></div>
+          </div>
+        </section>
+      </div>
+      </div>
+
+      <div id="result-container"></div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- Prescriptions                                                 -->
+    <!-- ============================================================ -->
+    <section class="tab-panel split-layout" id="tab-panel-prescriptions" data-tab-panel="prescriptions" role="tabpanel" hidden>
+      <div class="split-row">
+      <div class="panel-left">
+        <section class="card">
+          <h2 data-i18n="rx.step1.title"></h2>
+          <p class="hint" data-i18n="rx.step1.hint" data-i18n-tip="rx.step1.tip"></p>
+          <div class="folder-row">
+            <button class="primary" id="rx-btn-pick" data-i18n="rx.btn.pick"></button>
+            <span class="path-chip" id="rx-path"></span>
+          </div>
+          <div id="rx-summary"></div>
+        </section>
+
+        <section class="card" id="rx-card-monitor">
+          <h2 data-i18n="rx.step2.title"></h2>
+          <select id="rx-profile" class="select"></select>
+          <div id="rx-profile-info" class="profile-info"></div>
+        </section>
+
+        <section class="card" id="rx-card-doses">
+          <h2 data-i18n="rx.step3.title"></h2>
+          <div id="rx-doses"></div>
+          <div class="field-row" id="rx-spacing-row" hidden>
+            <label for="rx-spacing" data-i18n="rx.spacing.label"></label>
+            <input type="number" id="rx-spacing" class="num-input" min="1" max="200" step="0.5" />
+            <span class="hint">cm</span>
+          </div>
+        </section>
+
+        <section class="card" id="rx-card-output">
+          <h2 data-i18n="rx.step4.title"></h2>
+          <div class="folder-row">
+            <button class="secondary" id="rx-btn-output" data-i18n="rx.btn.output"></button>
+            <span class="path-chip" id="rx-output-path"></span>
+          </div>
+          <div class="field-grid">
+            <label for="rx-folder" data-i18n="rx.folder.label"></label>
+            <input type="text" id="rx-folder" class="text-input" spellcheck="false" data-i18n-placeholder="rx.folder.placeholder" />
+            <label for="rx-name" data-i18n="rx.name.label"></label>
+            <div>
+              <input type="text" id="rx-name" class="text-input" spellcheck="false" />
+              <div class="hint" id="rx-name-preview"></div>
+            </div>
+            <label for="rx-simplify" data-i18n="rx.simplify.label" data-i18n-tip="rx.simplify.tip"></label>
+            <div>
+              <div class="simplify-row">
+                <input type="range" id="rx-simplify-range" class="range-input" min="0" max="20" step="0.5" value="0" />
+                <input type="number" id="rx-simplify" class="num-input" min="0" max="20" step="0.5" value="0" /> <span class="hint">m</span>
+              </div>
+            </div>
+            <label for="rx-min-area" data-i18n="rx.minArea.label" data-i18n-tip="rx.minArea.tip"></label>
+            <div>
+              <div class="simplify-row">
+                <input type="range" id="rx-min-area-range" class="range-input" min="0" max="10000" step="50" value="0" />
+                <input type="number" id="rx-min-area" class="num-input" min="0" max="10000" step="50" value="0" /> <span class="hint">m²</span>
+              </div>
+              <label class="inline-check smooth-check" data-i18n-tip="rx.straight.tip"><input type="checkbox" id="rx-straight" /> <span data-i18n="rx.straight.label"></span></label>
+              <label class="inline-check smooth-check" id="rx-reduce-row" data-i18n-tip="rx.reduce.tip"><input type="checkbox" id="rx-reduce" /> <span data-i18n="rx.reduce.label"></span></label>
+              <label class="inline-check smooth-check" data-i18n-tip="rx.outline.tip"><input type="checkbox" id="rx-outline" /> <span data-i18n="rx.outline.label"></span></label>
+              <div class="simplify-stats" id="rx-simplify-stats"></div>
+              <div class="hint" data-i18n="rx.simplify.hint"></div>
+            </div>
+          </div>
+          <label class="radio-option" data-i18n-tip="rx.explode.tip">
+            <input type="checkbox" id="rx-explode" checked />
+            <span>
+              <span class="option-title" data-i18n="rx.explode.title"></span><br />
+              <span class="option-desc" data-i18n="rx.explode.desc"></span>
+            </span>
+          </label>
+        </section>
+      </div>
+
+      <div class="panel-right">
+        <section class="card map-card">
+          <div class="card-title-row">
+            <h2 data-i18n="rx.map.title"></h2>
+            <select id="rx-map-column" class="select select-small" hidden></select>
+          </div>
+          <div class="map-wrap">
+            <div id="rx-map"></div>
+            <p class="empty-state" id="rx-map-empty" data-i18n="rx.map.empty"></p>
+            <div class="map-legend" id="rx-map-legend" hidden></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 data-i18n="rx.plan.title"></h2>
+          <div id="rx-plan"><p class="hint" data-i18n="rx.plan.empty"></p></div>
+          <div class="row convert-row">
+            <span id="rx-status" class="convert-status"></span>
+            <button class="primary" id="rx-btn-export" disabled data-i18n="rx.btn.export"></button>
+          </div>
+        </section>
+      </div>
+      </div>
+
+      <div id="rx-result"></div>
+    </section>
+  </main>
+
+  <footer data-i18n="footer.text"></footer>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+  <script src="rx.js"></script>
+</body>
+</html>

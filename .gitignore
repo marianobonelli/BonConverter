@@ -1,0 +1,5 @@
+/src-tauri/target/
+/src-tauri/gen/
+
+# Social media posts and images (local only)
+/social/

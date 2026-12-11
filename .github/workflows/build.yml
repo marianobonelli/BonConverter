@@ -1,0 +1,145 @@
+name: Build
+
+# Builds BonConverter for Windows, Linux and macOS.
+# The three cannot be produced from a single machine (Tauri builds natively
+# per OS), so this runs on GitHub Actions runners: one per OS.
+#
+# Triggers:
+#   - push of a "vX.Y.Z" tag -> builds all 3 and also creates a GitHub
+#     Release with the 3 files attached, ready to share.
+#   - manual (Actions -> Build -> Run workflow) -> only builds and leaves the
+#     artifacts downloadable from the run, without creating a release (useful
+#     to test a change before tagging a version).
+#
+# Cost note: GitHub Actions macOS runners bill minutes at 10x the rate of
+# Linux/Windows. If the repo is private, each run of this workflow uses paid
+# plan minutes; if it is public, Actions is free.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: bonconverter-windows-portable
+          - os: ubuntu-22.04
+            artifact_name: bonconverter-linux-appimage
+          - os: macos-latest
+            artifact_name: bonconverter-macos
+    runs-on: ${{ matrix.os }}
+    # Without this GitHub waits 6 hours before cancelling a stuck job. The
+    # slowest run (Windows without cache) takes ~20 min.
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      # apt has no timeout by default: if an Ubuntu mirror hangs in the middle
+      # of a download, the step waits forever (it happened with v0.4.0). apt
+      # gets a timeout and retries, and the step gets a time limit.
+      - name: Install system dependencies (Linux)
+        if: matrix.os == 'ubuntu-22.04'
+        timeout-minutes: 15
+        run: |
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libssl-dev \
+            libgtk-3-dev
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # The version goes into the names of the published files. It must match
+      # in tauri.conf.json (used by Tauri), Cargo.toml (shown in "About") and,
+      # when a release is published, the tag.
+      - name: Read and check the version
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n1 | tr -d '\r')
+          if [ "$VERSION" != "$CARGO_VERSION" ]; then
+            echo "::error::The version in tauri.conf.json ($VERSION) does not match the one in Cargo.toml ($CARGO_VERSION)."
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/v* && "${GITHUB_REF#refs/tags/v}" != "$VERSION" ]]; then
+            echo "::error::The tag ${GITHUB_REF#refs/tags/} does not match version $VERSION in tauri.conf.json and Cargo.toml."
+            exit 1
+          fi
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Install tauri-cli
+        run: cargo install tauri-cli --version "^2.0.0" --locked
+
+      - name: Build BonConverter (release)
+        run: cargo tauri build
+
+      # Cargo names the binary "bonconverter" (the crate name, lowercase); it
+      # is published as "BonConverter_vX.Y.Z" so that the file name (and that
+      # of a shortcut created from it) shows the brand and the version.
+      - name: Prepare the portable .exe (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp src-tauri/target/release/bonconverter.exe "dist/BonConverter_v${APP_VERSION}.exe"
+
+      - name: Prepare the AppImage (Linux)
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          mkdir -p dist
+          cp src-tauri/target/release/bundle/appimage/*.AppImage "dist/BonConverter_v${APP_VERSION}.AppImage"
+
+      - name: Zip the .app (macOS)
+        if: matrix.os == 'macos-latest'
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent src-tauri/target/release/bundle/macos/BonConverter.app "dist/BonConverter_v${APP_VERSION}_macos.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Create release and attach the 3 builds
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/bonconverter-windows-portable/*
+            dist/bonconverter-linux-appimage/*
+            dist/bonconverter-macos/*

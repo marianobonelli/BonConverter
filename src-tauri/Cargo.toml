@@ -1,0 +1,41 @@
+[package]
+name = "bonconverter"
+version = "0.6.0"
+edition = "2021"
+description = "Converts raw agricultural monitor logs to shapefiles"
+license = "MIT"
+repository = "https://github.com/marianobonelli/BonConverter"
+default-run = "bonconverter"
+
+[lib]
+name = "bonconverter_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+# preserve_order: the columns of a prescription GeoJSON are shown in file
+# order, not alphabetically.
+serde_json = { version = "1", features = ["preserve_order"] }
+rand = "0.8"
+walkdir = "2"
+zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Time zone of a field from its coordinates, offline: zone boundaries
+# (tzf-rs, embedded "lite" data) + each zone's rules with historical
+# daylight saving time (jiff, embedded IANA database).
+tzf-rs = { version = "2.3", default-features = false, features = ["bundled"] }
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+# Reading the TASKDATA.XML of ISOXML prescriptions.
+roxmltree = "0.20"
+# Topological smoothing and simplification of zone borders (the same
+# engine as the Python and npm packages).
+edge_smooth = { package = "geoagro-smooth", git = "https://github.com/GeoagrobyTEK/geoagro-smooth", tag = "v0.4.0" }
+
+[[bin]]
+name = "bonconverter"
+path = "src/main.rs"
